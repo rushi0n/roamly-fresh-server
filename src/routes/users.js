@@ -27,11 +27,34 @@ function publicUser(u, isFollowing = false) {
   return json;
 }
 
+/// Attach the honest isFollowing flag for a list of users, as seen by
+/// `viewerId`. One Follow query for the whole list (no N+1). Own profile
+/// and anonymous viewers always get false.
+async function withIsFollowing(users, viewerId) {
+  if (!viewerId || users.length === 0) {
+    return users.map((u) => publicUser(u, false));
+  }
+  const ids = users.map((u) => u._id);
+  const follows = await Follow.find({
+    follower: viewerId,
+    following: { $in: ids },
+  }).select('following');
+  const set = new Set(follows.map((f) => f.following.toString()));
+  return users.map((u) => {
+    const isOwn = u._id.equals(viewerId);
+    return publicUser(u, isOwn ? false : set.has(u._id.toString()));
+  });
+}
+
 // GET /users/me
 router.get(
   '/me',
   auth,
-  asyncHandler(async (req, res) => ok(res, req.user.toPublicJSON()))
+  asyncHandler(async (req, res) => {
+    const json = req.user.toPublicJSON();
+    json.postsCount = await Post.countDocuments({ author: req.user._id });
+    return ok(res, json);
+  })
 );
 
 // PUT /users/me
@@ -70,7 +93,7 @@ router.get(
       User.find(filter).sort({ followersCount: -1 }).skip(skip).limit(limit),
       User.countDocuments(filter),
     ]);
-    return ok(res, users.map((u) => u.toPublicJSON()), 200, {
+    return ok(res, await withIsFollowing(users, req.user._id), 200, {
       pagination: paginationMeta(page, limit, total),
     });
   })
@@ -122,13 +145,24 @@ router.delete(
   })
 );
 
-// GET /users/:username
+// GET /users/:username — public profile. When the caller is logged in,
+// isFollowing is computed honestly (a Follow doc exists, viewer != target);
+// guests and own profile always get false.
 router.get(
   '/:username',
+  optionalAuth,
   asyncHandler(async (req, res) => {
     const user = await resolveUser(req.params.username);
     if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
-    return ok(res, publicUser(user));
+    const [result] = await withIsFollowing([user], req.user ? req.user._id : null);
+    // Posts count matches what this viewer can see: all posts for the
+    // author/admin, approved posts only for everyone else.
+    const isAuthor = req.user && req.user._id.equals(user._id);
+    const isAdmin = req.user && req.user.role === 'admin';
+    const filter = { author: user._id };
+    if (!isAuthor && !isAdmin) filter.status = 'approved';
+    result.postsCount = await Post.countDocuments(filter);
+    return ok(res, result);
   })
 );
 
@@ -161,6 +195,7 @@ router.get(
 // GET /users/:identifier/followers
 router.get(
   '/:identifier/followers',
+  optionalAuth,
   asyncHandler(async (req, res) => {
     const user = await resolveUser(req.params.identifier);
     if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
@@ -173,7 +208,9 @@ router.get(
         .populate('follower', 'name username avatarUrl followersCount followingCount'),
       Follow.countDocuments({ following: user._id }),
     ]);
-    return ok(res, rows.map((r) => r.follower.toPublicJSON()), 200, {
+    // A populated follower can be null if that account was removed.
+    const followers = rows.map((r) => r.follower).filter(Boolean);
+    return ok(res, await withIsFollowing(followers, req.user ? req.user._id : null), 200, {
       pagination: paginationMeta(page, limit, total),
     });
   })
@@ -182,6 +219,7 @@ router.get(
 // GET /users/:identifier/following
 router.get(
   '/:identifier/following',
+  optionalAuth,
   asyncHandler(async (req, res) => {
     const user = await resolveUser(req.params.identifier);
     if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
@@ -194,7 +232,8 @@ router.get(
         .populate('following', 'name username avatarUrl followersCount followingCount'),
       Follow.countDocuments({ follower: user._id }),
     ]);
-    return ok(res, rows.map((r) => r.following.toPublicJSON()), 200, {
+    const following = rows.map((r) => r.following).filter(Boolean);
+    return ok(res, await withIsFollowing(following, req.user ? req.user._id : null), 200, {
       pagination: paginationMeta(page, limit, total),
     });
   })
@@ -211,7 +250,13 @@ router.post(
       throw new ApiError(400, 'VALIDATION_ERROR', 'You cannot follow yourself');
     }
     const existing = await Follow.findOne({ follower: req.user._id, following: target._id });
-    if (existing) return ok(res, { following: true, followersCount: target.followersCount });
+    if (existing) {
+      return ok(res, {
+        following: true,
+        followersCount: target.followersCount,
+        followingCount: req.user.followingCount,
+      });
+    }
     await Follow.create({ follower: req.user._id, following: target._id });
     await User.updateOne({ _id: target._id }, { $inc: { followersCount: 1 } });
     await User.updateOne({ _id: req.user._id }, { $inc: { followingCount: 1 } });
@@ -222,7 +267,16 @@ router.post(
       message: `${req.user.username} started following you`,
     });
     const updated = await User.findById(target._id);
-    return ok(res, { following: true, followersCount: updated.followersCount }, 201);
+    const me = await User.findById(req.user._id);
+    return ok(
+      res,
+      {
+        following: true,
+        followersCount: updated.followersCount,
+        followingCount: me.followingCount,
+      },
+      201
+    );
   })
 );
 
@@ -239,7 +293,12 @@ router.delete(
       await User.updateOne({ _id: req.user._id }, { $inc: { followingCount: -1 } });
     }
     const updated = await User.findById(target._id);
-    return ok(res, { following: false, followersCount: updated.followersCount });
+    const me = await User.findById(req.user._id);
+    return ok(res, {
+      following: false,
+      followersCount: updated.followersCount,
+      followingCount: me.followingCount,
+    });
   })
 );
 

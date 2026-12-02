@@ -11,6 +11,7 @@ const { errorHandler, notFound } = require('./middleware/errorHandler');
 const authRoutes = require('./routes/auth');
 const userRoutes = require('./routes/users');
 const postRoutes = require('./routes/posts');
+const storyRoutes = require('./routes/stories');
 const destinationRoutes = require('./routes/destinations');
 const tripRoutes = require('./routes/trips');
 const itineraryRoutes = require('./routes/itineraries');
@@ -48,11 +49,28 @@ app.get('/api/v1/health', (req, res) => res.json({ success: true, data: { status
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/posts', postRoutes);
+app.use('/api/v1/stories', storyRoutes);
 app.use('/api/v1/destinations', destinationRoutes);
 app.use('/api/v1/trips', tripRoutes);
 app.use('/api/v1/itineraries', itineraryRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/admin', adminRoutes);
+
+// Hosted web app (Flutter web build — iPhone/Safari + desktop browsers).
+// Served from ./web at the site root, same origin as the API, so the web
+// app needs no CORS change. Runs after the /api routes: existing files are
+// served, any other non-API GET falls back to index.html. Skipped entirely
+// when no web build is present (local dev), so the API still boots alone.
+const path = require('path');
+const fs = require('fs');
+const webDir = path.join(__dirname, '..', 'web');
+if (fs.existsSync(path.join(webDir, 'index.html'))) {
+  app.use(express.static(webDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(webDir, 'index.html'));
+  });
+}
 
 app.use(notFound);
 app.use(errorHandler);

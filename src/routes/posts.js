@@ -89,13 +89,18 @@ router.get(
 );
 
 // GET /posts/explore — public, newest first. Logged-in callers also get
-// correct likedByMe flags; guests get likedByMe: false.
+// correct likedByMe flags; guests get likedByMe: false. The caller's OWN
+// posts are included regardless of status (a pending post is visible to its
+// author here too, so posting never looks like it vanished); everyone else
+// sees approved posts only.
 router.get(
   '/explore',
   optionalAuth,
   asyncHandler(async (req, res) => {
     const { page, limit, skip } = parsePagination(req);
-    const filter = { status: 'approved' };
+    const filter = req.user
+      ? { $or: [{ status: 'approved' }, { author: req.user._id }] }
+      : { status: 'approved' };
     const [posts, total] = await Promise.all([
       Post.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate(POST_POPULATE),
       Post.countDocuments(filter),

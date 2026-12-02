@@ -90,26 +90,30 @@ response `pagination:{page, limit, total, pages}`.
 | POST | `/api/v1/admin/places` | admin | Validated destination creation; slug auto-generated and unique |
 | GET | `/api/v1/users/me` | ✓ | Own profile |
 | PUT | `/api/v1/users/me` | ✓ | Update name/username/bio |
-| GET | `/api/v1/users/search?q=` | ✓ | Search by name/username |
-| GET | `/api/v1/users/:username` | — | Public profile |
+| GET | `/api/v1/users/search?q=` | ✓ | Search by name/username; results carry a correct `isFollowing` flag for the viewer |
+| GET | `/api/v1/users/:username` | — | Public profile; logged-in viewers get a correct `isFollowing` flag (false for guests and own profile) |
 | GET | `/api/v1/users/:username/posts` | — | User's posts, paginated |
-| GET | `/api/v1/users/:identifier/followers` | — | identifier = username or id |
-| GET | `/api/v1/users/:identifier/following` | — | |
-| POST | `/api/v1/users/:identifier/follow` | ✓ | Follow (creates a notification) |
-| DELETE | `/api/v1/users/:identifier/follow` | ✓ | Unfollow |
+| GET | `/api/v1/users/:identifier/followers` | — | identifier = username or id; each user carries `isFollowing` for the viewer |
+| GET | `/api/v1/users/:identifier/following` | — | Same |
+| POST | `/api/v1/users/:identifier/follow` | ✓ | Follow (creates a notification); response `{following, followersCount, followingCount}` — followingCount is the caller's new total |
+| DELETE | `/api/v1/users/:identifier/follow` | ✓ | Unfollow; same response shape with `following: false` |
 | POST | `/api/v1/users/me/saved-destinations` | ✓ | `{destinationId}` |
 | GET | `/api/v1/users/me/saved-destinations` | ✓ | |
 | DELETE | `/api/v1/users/me/saved-destinations/:destinationId` | ✓ | |
 | POST | `/api/v1/posts` | ✓ | `{caption, destinationId?, budgetLevel?, travelStyle?, tripStartDate?, tripEndDate?, mediaUrls[] 1–10}` |
-| GET | `/api/v1/posts/feed` | ✓ | Followed + own, newest first |
-| GET | `/api/v1/posts/explore` | — | All posts, newest first |
-| GET | `/api/v1/posts/:id` | — | |
+| GET | `/api/v1/posts/feed` | ✓ | Followed + own, newest first; own posts included regardless of status |
+| GET | `/api/v1/posts/explore` | — | All approved posts, newest first; the caller's own posts are included regardless of status |
+| GET | `/api/v1/posts/:id` | — | Pending/rejected visible only to author/admin |
 | DELETE | `/api/v1/posts/:id` | ✓ owner | |
 | POST | `/api/v1/posts/:id/like` | ✓ | |
 | DELETE | `/api/v1/posts/:id/like` | ✓ | |
 | GET | `/api/v1/posts/:id/comments` | — | |
 | POST | `/api/v1/posts/:id/comments` | ✓ | |
 | DELETE | `/api/v1/posts/comments/:id` | ✓ comment owner or post author | |
+| POST | `/api/v1/stories` | ✓ | `{imageUrl, caption?, durationHours?}` — imageUrl is a bundled `assets/...` path or an http(s) URL; durationHours is 24 (default), 48 or 168 (7 days); story expires after the chosen duration |
+| GET | `/api/v1/stories/feed` | ✓ | Unexpired stories from followed users + self, grouped by user, newest first |
+| GET | `/api/v1/stories/:userId` | ✓ | One user's unexpired stories, newest first (`:userId` is an id or username) |
+| DELETE | `/api/v1/stories/:id` | ✓ owner or admin | |
 | GET | `/api/v1/destinations` | — | Filters: `search`, `category`, `budgetLevel`, `status` |
 | GET | `/api/v1/destinations/:slug` | — | |
 | POST | `/api/v1/destinations` | admin | |
@@ -133,6 +137,9 @@ response `pagination:{page, limit, total, pages}`.
 - **Admin users:** `GET /api/v1/admin/users` lists users newest first with `newCount` (users with `adminSeen=false`). `?filter=new` shows only unseen users, `?q=` searches name/email/username. `PATCH /api/v1/admin/users/:id` sets `adminSeen` / `isActive` / `role`; an admin cannot deactivate or demote themselves (403). The admin user shape (`toAdminJSON`) adds `authProvider`, `googleId`, `lastLoginAt`, `adminSeen`, `isActive`, `updatedAt` to the public profile.
 - **Journey moderation:** new posts start as `pending` and are invisible in Explore and to strangers until approved. `GET /api/v1/admin/journeys` is the queue (`?status=pending|approved|rejected|all`, with `pending`/`approved`/`rejected` totals); `PATCH /api/v1/admin/journeys/:id` approves or rejects (rejection stores a `reason`). Authors always see their own posts (in their feed, on their profile, and by direct link); admins see everything.
 - **Places:** `POST /api/v1/admin/places` is the validated destination-creation endpoint the panel uses (the old `POST /destinations` is unchanged). Destinations now also carry `city` (default `Vadodara`) and `rating` (0–5).
+- **Stories:** `POST /api/v1/stories` creates a story (same media rule as posts: bundled `assets/...` photo or pasted http(s) URL, optional caption ≤ 300 chars). The creator picks the lifetime — `durationHours` 24 (default), 48 or 168 (7 days); any other value is rejected. `GET /api/v1/stories/feed` returns unexpired stories from followed users plus the caller's own, grouped by user newest-first; `GET /api/v1/stories/:userId` returns one user's unexpired stories. Every read filters `expiresAt > now`, so expired stories never appear. `DELETE /api/v1/stories/:id` is owner-or-admin only.
+- **Pending posts:** new posts start as `pending` and are invisible to everyone except their author (and admins) until approved — but the author always sees their own pending post in their feed (`/posts/feed`), in Explore (`/posts/explore`), on their profile (`/users/:username/posts`) and by direct link, so posting never looks like it vanished. The create response carries the post's `status`, so the app can say honestly "waiting for admin approval" instead of "published". Admin approval is unchanged (no auto-approve).
+- **Follow flags:** every user object returned by `GET /users/:username`, `GET /users/search`, and the followers/following lists carries an honest `isFollowing` for the logged-in viewer (one batched Follow query per request; false for guests and own profile). Follow/unfollow responses also return the caller's updated `followingCount` so the client can move both counts from the server value.
 - **Seeded data:** demo users are `authProvider: 'email'` with `adminSeen: true` (already known to the admin), and the 8 demo posts are pre-approved so the feed is not empty.
 
 Run the tests with `npm test` (Node built-in test runner + supertest, against the separate `roamly_fresh_test` database — never the dev DB).
@@ -154,10 +161,10 @@ src/
   server.js            entry point
   app.js               Express app (helmet, CORS, rate limit, routes, error handler)
   config/              db.js, cloudinary.js (config only)
-  models/              User, Destination, Post, Like, Follow, Comment, Notification, Trip, Itinerary
+  models/              User, Destination, Post, Like, Follow, Comment, Notification, Trip, Itinerary, Story
   middleware/          auth.js (JWT + requireAdmin), errorHandler.js
   utils/               ApiError, helpers (pagination/envelope), jwt
-  routes/              auth, users, posts, destinations, trips, itineraries, notifications
+  routes/              auth, users, posts, stories, destinations, trips, itineraries, notifications
 scripts/seed.js        seed data (destinations, itinerary, demo users/posts)
 postman_collection.json
 ```
