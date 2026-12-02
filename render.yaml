@@ -1,0 +1,17 @@
+# Render blueprint for the Roamly backend — one-click deploy once this repo is connected on Render.
+# After connecting, Render will ask for MONGO_URI (paste your Atlas connection string).
+services:
+  - type: web
+    name: roamly-backend
+    env: node
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: MONGO_URI
+        sync: false

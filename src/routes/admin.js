@@ -1,0 +1,197 @@
+'use strict';
+
+const express = require('express');
+const ApiError = require('../utils/ApiError');
+const { asyncHandler, ok, parsePagination, paginationMeta } = require('../utils/helpers');
+const { auth, requireAdmin } = require('../middleware/auth');
+const User = require('../models/User');
+const Post = require('../models/Post');
+const Destination = require('../models/Destination');
+
+const router = express.Router();
+
+// All admin routes require a signed-in admin.
+router.use(auth, requireAdmin);
+
+const POST_POPULATE = [
+  { path: 'author', select: 'name username avatarUrl' },
+  { path: 'destination', select: 'name slug' },
+];
+
+// GET /admin/users — newest first. ?filter=new → only adminSeen=false.
+// ?q= searches name, email and username (case-insensitive).
+router.get(
+  '/users',
+  asyncHandler(async (req, res) => {
+    const { page, limit, skip } = parsePagination(req);
+    const filter = {};
+    if (req.query.filter === 'new') filter.adminSeen = false;
+    if (req.query.q) {
+      const rx = new RegExp(String(req.query.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ name: rx }, { email: rx }, { username: rx }];
+    }
+    const [users, total, newCount] = await Promise.all([
+      User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+      User.countDocuments(filter),
+      User.countDocuments({ adminSeen: false }),
+    ]);
+    return ok(res, users.map((u) => u.toAdminJSON()), 200, {
+      pagination: paginationMeta(page, limit, total),
+      newCount,
+    });
+  })
+);
+
+// PATCH /admin/users/:id — adminSeen, isActive, role. Admins cannot
+// deactivate or demote themselves.
+router.patch(
+  '/users/:id',
+  asyncHandler(async (req, res) => {
+    const { adminSeen, isActive, role } = req.body || {};
+    if (adminSeen !== undefined && typeof adminSeen !== 'boolean') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'adminSeen must be a boolean');
+    }
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'isActive must be a boolean');
+    }
+    if (role !== undefined && !['traveller', 'admin'].includes(role)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', "role must be 'traveller' or 'admin'");
+    }
+    const user = await User.findById(req.params.id);
+    if (!user) throw new ApiError(404, 'NOT_FOUND', 'User not found');
+    const isSelf = user._id.equals(req.user._id);
+    if (isSelf && isActive === false) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot deactivate your own account');
+    }
+    if (isSelf && role === 'traveller') {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot demote yourself');
+    }
+    if (adminSeen !== undefined) user.adminSeen = adminSeen;
+    if (isActive !== undefined) user.isActive = isActive;
+    if (role !== undefined) user.role = role;
+    await user.save();
+    return ok(res, user.toAdminJSON());
+  })
+);
+
+// GET /admin/journeys — moderation queue, newest first.
+// ?status=pending|approved|rejected|all (default pending).
+router.get(
+  '/journeys',
+  asyncHandler(async (req, res) => {
+    const status = req.query.status || 'pending';
+    if (!['pending', 'approved', 'rejected', 'all'].includes(status)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'status must be pending, approved, rejected or all');
+    }
+    const { page, limit, skip } = parsePagination(req);
+    const filter = status === 'all' ? {} : { status };
+    const [posts, total, counts] = await Promise.all([
+      Post.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate(POST_POPULATE),
+      Post.countDocuments(filter),
+      Promise.all([
+        Post.countDocuments({ status: 'pending' }),
+        Post.countDocuments({ status: 'approved' }),
+        Post.countDocuments({ status: 'rejected' }),
+      ]),
+    ]);
+    const [pending, approved, rejected] = counts;
+    return ok(res, posts, 200, {
+      pagination: paginationMeta(page, limit, total),
+      pending,
+      approved,
+      rejected,
+    });
+  })
+);
+
+// PATCH /admin/journeys/:id — approve or reject a post.
+router.patch(
+  '/journeys/:id',
+  asyncHandler(async (req, res) => {
+    const { status, reason } = req.body || {};
+    if (!['approved', 'rejected'].includes(status)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', "status must be 'approved' or 'rejected'");
+    }
+    const post = await Post.findById(req.params.id);
+    if (!post) throw new ApiError(404, 'NOT_FOUND', 'Post not found');
+    post.status = status;
+    post.rejectionReason = status === 'rejected' ? String(reason || '') : '';
+    await post.save();
+    await post.populate(POST_POPULATE);
+    return ok(res, post);
+  })
+);
+
+function slugify(name) {
+  return String(name)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+async function uniqueSlug(name) {
+  const base = slugify(name) || 'place';
+  let slug = base;
+  let n = 2;
+  while (await Destination.findOne({ slug })) {
+    slug = `${base}-${n++}`;
+  }
+  return slug;
+}
+
+// POST /admin/places — validated destination creation (the panel uses this;
+// POST /destinations stays as-is). Required: name, category, description.
+router.post(
+  '/places',
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const category = typeof body.category === 'string' ? body.category.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    if (!name || !category || !description) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'name, category and description are required');
+    }
+    const status = body.status === undefined ? 'open' : body.status;
+    const destStatuses = ['open', 'verify-status', 'exterior-only', 'heritage-note', 'closed'];
+    if (!destStatuses.includes(status)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', `status must be one of: ${destStatuses.join(', ')}`);
+    }
+    if (body.rating !== undefined && body.rating !== null) {
+      if (typeof body.rating !== 'number' || body.rating < 0 || body.rating > 5) {
+        throw new ApiError(400, 'VALIDATION_ERROR', 'rating must be a number between 0 and 5');
+      }
+    }
+    if (body.photos !== undefined && !Array.isArray(body.photos)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'photos must be an array of URL strings');
+    }
+    if (body.highlights !== undefined && !Array.isArray(body.highlights)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'highlights must be an array of strings');
+    }
+    if (body.feeVerified !== undefined && typeof body.feeVerified !== 'boolean') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'feeVerified must be a boolean');
+    }
+    const dest = await Destination.create({
+      name,
+      slug: await uniqueSlug(name),
+      category,
+      description,
+      city: typeof body.city === 'string' && body.city.trim() ? body.city.trim() : 'Vadodara',
+      rating: body.rating === undefined ? null : body.rating,
+      entryFeeText: body.entryFeeText || '',
+      feeVerified: body.feeVerified === undefined ? false : body.feeVerified,
+      hoursText: body.hoursText || '',
+      howToReach: body.howToReach || '',
+      photos: body.photos || [],
+      highlights: body.highlights || [],
+      bestSeason: body.bestSeason || '',
+      idealDuration: body.idealDuration || '',
+      distanceText: body.distanceText || '',
+      status,
+    });
+    return ok(res, dest, 201);
+  })
+);
+
+module.exports = router;
