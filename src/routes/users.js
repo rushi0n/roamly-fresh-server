@@ -126,8 +126,13 @@ router.post(
     if (!dest) throw new ApiError(404, 'NOT_FOUND', 'Destination not found');
     if (!req.user.savedDestinations.some((d) => d.toString() === destinationId)) {
       req.user.savedDestinations.push(dest._id);
-      await req.user.save();
     }
+    // A place lives in exactly one list — saving it again moves it
+    // back out of Visited into Want to Go.
+    req.user.visitedDestinations = (req.user.visitedDestinations || []).filter(
+      (d) => d.toString() !== destinationId
+    );
+    await req.user.save();
     return ok(res, dest, 201);
   })
 );
@@ -142,6 +147,65 @@ router.delete(
     );
     await req.user.save();
     return ok(res, { message: 'Destination removed from saved list' });
+  })
+);
+
+// Visited destinations — the "been there" list inside Want to Go.
+// Marking a place visited moves it out of Want to Go; removing it
+// from Visited just drops it (it does not go back to Want to Go —
+// tap Save on the place to put it back).
+
+// GET /users/me/visited-destinations
+router.get(
+  '/me/visited-destinations',
+  auth,
+  asyncHandler(async (req, res) => {
+    const { page, limit, skip } = parsePagination(req);
+    const user = await User.findById(req.user._id).populate('visitedDestinations');
+    const all = user.visitedDestinations || [];
+    const total = all.length;
+    const slice = all.slice(skip, skip + limit);
+    return ok(res, slice, 200, { pagination: paginationMeta(page, limit, total) });
+  })
+);
+
+// POST /users/me/visited-destinations
+router.post(
+  '/me/visited-destinations',
+  auth,
+  asyncHandler(async (req, res) => {
+    const { destinationId } = req.body || {};
+    if (!destinationId || !mongoose.Types.ObjectId.isValid(destinationId)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'destinationId is required and must be a valid id');
+    }
+    const dest = await Destination.findById(destinationId);
+    if (!dest) throw new ApiError(404, 'NOT_FOUND', 'Destination not found');
+    if (
+      !(req.user.visitedDestinations || []).some(
+        (d) => d.toString() === destinationId
+      )
+    ) {
+      req.user.visitedDestinations = [...(req.user.visitedDestinations || []), dest._id];
+    }
+    // Moving to Visited takes it out of Want to Go.
+    req.user.savedDestinations = req.user.savedDestinations.filter(
+      (d) => d.toString() !== destinationId
+    );
+    await req.user.save();
+    return ok(res, dest, 201);
+  })
+);
+
+// DELETE /users/me/visited-destinations/:destinationId
+router.delete(
+  '/me/visited-destinations/:destinationId',
+  auth,
+  asyncHandler(async (req, res) => {
+    req.user.visitedDestinations = (req.user.visitedDestinations || []).filter(
+      (d) => d.toString() !== req.params.destinationId
+    );
+    await req.user.save();
+    return ok(res, { message: 'Destination removed from visited list' });
   })
 );
 

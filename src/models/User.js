@@ -35,6 +35,10 @@ const userSchema = new mongoose.Schema(
     followersCount: { type: Number, default: 0 },
     followingCount: { type: Number, default: 0 },
     savedDestinations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Destination' }],
+    // Places the traveller has been to. A place lives in exactly one
+    // of saved / visited — marking visited removes it from saved, and
+    // saving it again moves it back. See routes/users.js.
+    visitedDestinations: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Destination' }],
     resetPasswordToken: { type: String, select: false },
     resetPasswordExpires: { type: Date, select: false },
   },

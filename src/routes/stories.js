@@ -1,10 +1,12 @@
 'use strict';
 
 // Stories: photo stories with a user-chosen lifetime — 24h (default),
-// 48h, or 7 days. Same media rule as create-post — a bundled
-// destination-asset path (assets/...) or a pasted http(s) image URL.
-// No camera, no file upload, no Cloudinary. Expired stories are
-// never returned by any read (every read filters expiresAt > now).
+// 48h, or 7 days. Media comes from one of three places: a bundled
+// destination-asset path (assets/...), a pasted http(s) image URL, or
+// a photo picked from the device / taken with the camera, sent as a
+// base64 data URI in `mediaData` (max 2MB decoded — no Cloudinary,
+// no keys, no external upload service; the image lives on the story
+// itself and is served back in the feed/viewer as a data URI).
 const express = require('express');
 const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
@@ -18,12 +20,42 @@ const router = express.Router();
 
 const STORY_DURATIONS_HOURS = [24, 48, 168]; // 24h, 48h, 7 days
 const FEED_LIMIT = 100;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2MB decoded image
+const MAX_DATA_URI_CHARS = 3000000; // ~2MB image as base64 + prefix
 
 function isValidImageUrl(v) {
   if (typeof v !== 'string') return false;
   const s = v.trim();
   if (!s) return false;
   return s.startsWith('assets/') || /^https?:\/\/.+/.test(s);
+}
+
+// Validate a `data:image/...;base64,...` upload. Returns null when it
+// is not a real image (wrong type, bad base64, over the size cap, or
+// bytes that are not a JPEG/PNG/WebP/GIF) — the caller turns that
+// into a friendly 400. A valid image returns its mime + byte size.
+function parseDataImageUri(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (!s || s.length > MAX_DATA_URI_CHARS) return null;
+  const m = s.match(/^data:image\/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  let buf;
+  try {
+    buf = Buffer.from(m[2], 'base64');
+  } catch (_) {
+    return null;
+  }
+  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) return null;
+  const isJpeg = buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  const isPng =
+    buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const isGif = buf.slice(0, 3).toString('ascii') === 'GIF';
+  const isWebp =
+    buf.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buf.slice(8, 12).toString('ascii') === 'WEBP';
+  if (!(isJpeg || isPng || isGif || isWebp)) return null;
+  return { mime: m[1], bytes: buf.length };
 }
 
 async function resolveUser(identifier) {
@@ -34,19 +66,32 @@ async function resolveUser(identifier) {
   return User.findOne({ username: String(identifier).toLowerCase() });
 }
 
-// POST /stories — auth. Body {imageUrl, caption?, durationHours?}.
-// durationHours is 24 (default), 48 or 168; expiresAt = createdAt +
-// the chosen duration. 201.
+// POST /stories — auth. Body {imageUrl?, mediaData?, caption?,
+// durationHours?}. Exactly one of imageUrl (bundled assets/... path
+// or http(s) URL) or mediaData (data:image/...;base64 upload, max
+// 2MB) is required. durationHours is 24 (default), 48 or 168;
+// expiresAt = createdAt + the chosen duration. 201.
 router.post(
   '/',
   auth,
   asyncHandler(async (req, res) => {
-    const { imageUrl, caption, durationHours } = req.body || {};
-    if (!isValidImageUrl(imageUrl)) {
+    const { imageUrl, mediaData, caption, durationHours } = req.body || {};
+    let upload = null;
+    if (mediaData !== undefined && mediaData !== null && mediaData !== '') {
+      upload = parseDataImageUri(mediaData);
+      if (!upload) {
+        throw new ApiError(
+          400,
+          'VALIDATION_ERROR',
+          'That photo could not be used — send a JPEG, PNG, WebP or GIF image no larger than 2MB'
+        );
+      }
+    }
+    if (!upload && !isValidImageUrl(imageUrl)) {
       throw new ApiError(
         400,
         'VALIDATION_ERROR',
-        'imageUrl is required and must be a bundled assets/... path or an http(s) image URL'
+        'imageUrl is required and must be a bundled assets/... path or an http(s) image URL (or send the photo as mediaData)'
       );
     }
     if (caption !== undefined && String(caption).length > 300) {
@@ -58,7 +103,8 @@ router.post(
     }
     const story = await Story.create({
       user: req.user._id,
-      imageUrl: String(imageUrl).trim(),
+      imageUrl: upload ? '' : String(imageUrl).trim(),
+      mediaData: upload ? String(mediaData).trim() : '',
       caption: caption ? String(caption).trim() : '',
       expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
     });

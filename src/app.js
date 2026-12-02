@@ -48,7 +48,9 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+// 5MB, not 1MB: a story photo picked from the device arrives as a
+// base64 data URI (~2.8MB for a 2MB photo) and must fit the body.
+app.use(express.json({ limit: '5mb' }));
 app.use(morgan('dev'));
 
 // Auth rate limiting: 100 requests / 15 min per IP on /api/v1/auth
