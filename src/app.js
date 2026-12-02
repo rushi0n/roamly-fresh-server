@@ -20,7 +20,28 @@ const adminRoutes = require('./routes/admin');
 
 const app = express();
 
-app.use(helmet());
+// Helmet defaults block what the Flutter web app needs, so the CSP is
+// widened just enough: blob: in img-src (Flutter web renders bundle images
+// through blob: URLs — without it every photo falls back to the gradient
+// placeholder), Google Fonts (fetch + font files) and Google Sign-In
+// (script + iframe + connect). Everything else stays at helmet defaults.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'script-src': ["'self'", 'https://accounts.google.com'],
+        'connect-src': [
+          "'self'",
+          'https://fonts.gstatic.com',
+          'https://accounts.google.com',
+        ],
+        'frame-src': ["'self'", 'https://accounts.google.com'],
+      },
+    },
+  })
+);
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:8080',

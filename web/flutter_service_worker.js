@@ -14,7 +14,7 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "canvaskit/canvaskit.js.symbols": "48c83a2ce573d9692e8d970e288d75f7",
 "canvaskit/skwasm.js": "694fda5704053957c2594de355805228",
 "flutter.js": "f393d3c16b631f36852323de8e583132",
-"flutter_bootstrap.js": "468836b44437497e8ae5103ec80e931a",
+"flutter_bootstrap.js": "87357c2f2f92f552685a70af8ef2c38c",
 "index.html": "feb59a161a7164a05ef864634d4d675d",
 "/": "feb59a161a7164a05ef864634d4d675d",
 "version.json": "2b84920239ff5d20d52b32dd41591b69",
