@@ -95,7 +95,7 @@ router.get(
       ]),
     ]);
     const [pending, approved, rejected] = counts;
-    return ok(res, posts, 200, {
+    return ok(res, posts.map((p) => p.toPublicJSON()), 200, {
       pagination: paginationMeta(page, limit, total),
       pending,
       approved,
@@ -118,7 +118,7 @@ router.patch(
     post.rejectionReason = status === 'rejected' ? String(reason || '') : '';
     await post.save();
     await post.populate(POST_POPULATE);
-    return ok(res, post);
+    return ok(res, post.toPublicJSON());
   })
 );
 

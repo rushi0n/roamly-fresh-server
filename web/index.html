@@ -18,21 +18,95 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Roamly — discover places, follow travellers' journeys, plan trips.">
 
   <!-- iOS meta tags & icons -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="roamly_fresh_app">
+  <meta name="apple-mobile-web-app-title" content="Roamly">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>roamly_fresh_app</title>
+  <title>Roamly</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* Branded loading screen: cream background, teal wordmark, spinner.
+       Shown until Flutter paints its first frame — on a cold start the
+       free-tier server can take ~15s to wake up, and a blank white page
+       reads as a broken app. Removed by the script below. */
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #FAF9F6;
+      height: 100%;
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #FAF9F6;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      z-index: 9999;
+    }
+    #loading .wordmark {
+      color: #0E7C7B;
+      font-size: 42px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    #loading .tagline {
+      color: #64748B;
+      font-size: 14px;
+      margin-top: 8px;
+      letter-spacing: 2px;
+    }
+    #loading .spinner {
+      width: 36px;
+      height: 36px;
+      margin-top: 32px;
+      border: 4px solid #E8E4DC;
+      border-top-color: #FF6B4A;
+      border-radius: 50%;
+      animation: roamly-spin 0.9s linear infinite;
+    }
+    #loading .note {
+      color: #64748B;
+      font-size: 13px;
+      margin-top: 20px;
+    }
+    @keyframes roamly-spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
 </head>
 <body>
+  <div id="loading">
+    <div class="wordmark">Roamly</div>
+    <div class="tagline">EXPLORE &bull; SHARE &bull; CONNECT</div>
+    <div class="spinner"></div>
+    <div class="note" id="loading-note">Loading&hellip;</div>
+  </div>
+  <script>
+    // NOTE: this inline script is allow-listed by its SHA-256 hash in the
+    // server's Content-Security-Policy (src/app.js, script-src). If you
+    // change anything in this block, recompute the hash and update the CSP.
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading');
+      if (el) el.remove();
+    });
+    // Cold start honesty: if the server is still waking up after 15s,
+    // say so instead of spinning silently.
+    setTimeout(function () {
+      var note = document.getElementById('loading-note');
+      if (note) note.textContent = 'Still loading — the server may be waking up…';
+    }, 15000);
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

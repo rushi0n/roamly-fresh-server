@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const ApiError = require('../utils/ApiError');
 const { asyncHandler, ok, parsePagination, paginationMeta } = require('../utils/helpers');
 const { auth, optionalAuth } = require('../middleware/auth');
+const { parseDataImageUri, UPLOAD_ERROR } = require('../utils/imageUpload');
 const Post = require('../models/Post');
 const Like = require('../models/Like');
 const Comment = require('../models/Comment');
@@ -19,14 +20,17 @@ const POST_POPULATE = [
 ];
 
 async function withLikedFlag(posts, userId) {
-  if (!userId) return posts.map((p) => ({ ...p.toObject(), likedByMe: false }));
+  const pub = posts.map((p) => p.toPublicJSON());
+  if (!userId) return pub.map((p) => ({ ...p, likedByMe: false }));
   const ids = posts.map((p) => p._id);
   const likes = await Like.find({ user: userId, post: { $in: ids } }).select('post');
   const liked = new Set(likes.map((l) => l.post.toString()));
-  return posts.map((p) => ({ ...p.toObject(), likedByMe: liked.has(p._id.toString()) }));
+  return pub.map((p) => ({ ...p, likedByMe: liked.has(p._id.toString()) }));
 }
 
-// POST /posts
+// POST /posts — media is either mediaUrls (bundled assets/... paths or
+// http(s) URLs, 1-10) or mediaData (a device photo as a data URI, same
+// validator and 2MB cap as stories).
 router.post(
   '/',
   auth,
@@ -39,12 +43,20 @@ router.post(
       tripStartDate,
       tripEndDate,
       mediaUrls,
+      mediaData,
     } = req.body || {};
     if (!caption || !caption.trim()) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'caption is required');
     }
-    if (!Array.isArray(mediaUrls) || mediaUrls.length < 1 || mediaUrls.length > 10) {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'mediaUrls must be an array of 1–10 strings');
+    let upload = null;
+    if (mediaData !== undefined && mediaData !== null && mediaData !== '') {
+      upload = parseDataImageUri(mediaData);
+      if (!upload) {
+        throw new ApiError(400, 'VALIDATION_ERROR', UPLOAD_ERROR);
+      }
+    }
+    if (!upload && (!Array.isArray(mediaUrls) || mediaUrls.length < 1 || mediaUrls.length > 10)) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'mediaUrls must be an array of 1–10 strings (or send the photo as mediaData)');
     }
     if (budgetLevel && !['budget', 'mid-range', 'premium'].includes(budgetLevel)) {
       throw new ApiError(400, 'VALIDATION_ERROR', 'budgetLevel must be budget, mid-range or premium');
@@ -52,7 +64,8 @@ router.post(
     const post = await Post.create({
       author: req.user._id,
       caption: caption.trim(),
-      mediaUrls,
+      mediaUrls: Array.isArray(mediaUrls) ? mediaUrls : [],
+      mediaData: upload ? String(mediaData).trim() : '',
       destination: destinationId && mongoose.Types.ObjectId.isValid(destinationId) ? destinationId : null,
       budgetLevel: budgetLevel || null,
       travelStyle: travelStyle || '',
@@ -60,7 +73,7 @@ router.post(
       tripEndDate: tripEndDate || null,
     });
     await post.populate(POST_POPULATE);
-    return ok(res, { ...post.toObject(), likedByMe: false }, 201);
+    return ok(res, { ...post.toPublicJSON(), likedByMe: false }, 201);
   })
 );
 
@@ -124,7 +137,7 @@ router.get(
     if (post.status !== 'approved' && !isAuthor && !isAdmin) {
       throw new ApiError(404, 'NOT_FOUND', 'Post not found');
     }
-    return ok(res, post);
+    return ok(res, post.toPublicJSON());
   })
 );
 

@@ -31,7 +31,17 @@ app.use(
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
         'img-src': ["'self'", 'data:', 'blob:'],
-        'script-src': ["'self'", 'https://accounts.google.com'],
+        'script-src': [
+          "'self'",
+          'https://accounts.google.com',
+          // Hash of the inline <script> in web/index.html (the branded
+          // loading screen: flutter-first-frame listener + 15s note).
+          // Without this, the CSP blocks that script and the splash never
+          // goes away. If web/index.html's inline script changes, recompute:
+          //   openssl dgst -sha256 -binary <script> | openssl base64 -A
+          // and update this hash.
+          "'sha256-V67BmGEP1wMs9Vc9VSfVSf0sTx6m4vlkLPAlF/Y1X6g='",
+        ],
         'connect-src': [
           "'self'",
           'https://fonts.gstatic.com',
