@@ -14,10 +14,10 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "canvaskit/canvaskit.js.symbols": "48c83a2ce573d9692e8d970e288d75f7",
 "canvaskit/skwasm.js": "694fda5704053957c2594de355805228",
 "flutter.js": "f393d3c16b631f36852323de8e583132",
-"flutter_bootstrap.js": "f1a70a0fa23a9eceba8b5ecc818d3504",
+"flutter_bootstrap.js": "f26713b026f43b6f7baba5946aac0344",
 "index.html": "feb59a161a7164a05ef864634d4d675d",
 "/": "feb59a161a7164a05ef864634d4d675d",
-"version.json": "4f0e7d038433ab672a441a89ed17967d",
+"version.json": "1418e5d866d9dcc51e69107243c88278",
 "assets/assets/images/destinations/laxmi-vilas-palace-1.jpg": "e2a767f9e39f7a1f61047df5119522ab",
 "assets/assets/images/destinations/ajwa-water-park-2.jpg": "a804ee308570836ebadfdf40897d621c",
 "assets/assets/images/destinations/ajwa-water-park-1.jpg": "081f09a42d377cfc7d412930d45e9845",
@@ -96,7 +96,7 @@ const RESOURCES = {"canvaskit/skwasm.worker.js": "89990e8c92bcb123999aa81f7e203b
 "icons/Icon-512.png": "96e752610906ba2a93c65f8abe1645f1",
 "icons/Icon-maskable-192.png": "c457ef57daa1d16f64b27b786ec2ea3c",
 "icons/Icon-192.png": "ac9a721a12bbc803b44f645561ecb1e1",
-"main.dart.js": "d4c8040515f7797fc8837b62c1df966e",
+"main.dart.js": "6386928d3aa9d936412085741b64b619",
 "favicon.png": "5dcef449791fa27946b3d35ad8803796",
 "manifest.json": "3d32db6f163a9b4ae0e9118242fb8af4"};
 // The application shell files that are downloaded before a service worker can
