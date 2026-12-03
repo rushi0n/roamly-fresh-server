@@ -103,6 +103,22 @@ const PLACE_OVERRIDES = {
   'Nathula Pass': { city: 'Gangtok', state: 'Sikkim' },
   'Neermahal Palace': { city: 'Melaghar', state: 'Tripura' },
   Unakoti: { city: 'Kailashahar', state: 'Tripura' },
+  // Andaman & Nicobar: the catalog file has no city/state in headings or
+  // descriptions the generic rules can read, so all 14 are placed by hand.
+  'Cellular Jail': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  "Corbyn's Cove Beach": { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'Chidiya Tapu': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'Ross Island (Netaji Subhas Chandra Bose Island)': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'North Bay Island': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'Mount Harriet National Park': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'Mahatma Gandhi Marine National Park (Wandoor Beach / Jolly Buoy Island)': { city: 'Port Blair', state: 'Andaman & Nicobar Islands' },
+  'Radhanagar Beach': { city: 'Havelock Island', state: 'Andaman & Nicobar Islands' },
+  'Elephant Beach': { city: 'Havelock Island', state: 'Andaman & Nicobar Islands' },
+  'Kalapathar Beach': { city: 'Havelock Island', state: 'Andaman & Nicobar Islands' },
+  'Bharatpur Beach': { city: 'Neil Island', state: 'Andaman & Nicobar Islands' },
+  'Natural Bridge (Howrah Bridge)': { city: 'Neil Island', state: 'Andaman & Nicobar Islands' },
+  'Laxmanpur Beach': { city: 'Neil Island', state: 'Andaman & Nicobar Islands' },
+  'Baratang Limestone Caves': { city: 'Baratang Island', state: 'Andaman & Nicobar Islands' },
 };
 
 // Generic place-type words stripped when a heading like "Digha Beach,
