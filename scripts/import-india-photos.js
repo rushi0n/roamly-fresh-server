@@ -239,6 +239,7 @@ async function main() {
     const changed =
       !sameMedia(existingPhotos, photos) ||
       !sameMedia(existingVideos, videos) ||
+      (target.city || '') !== place.city ||
       (target.state || '') !== place.state ||
       (target.licenseStatus || 'needs-check') !== place.licenseStatus;
     if (!changed) {
@@ -247,7 +248,7 @@ async function main() {
     }
     await Destination.updateOne(
       { slug },
-      { $set: { photos, videos, state: place.state, licenseStatus: place.licenseStatus } }
+      { $set: { photos, videos, city: place.city, state: place.state, licenseStatus: place.licenseStatus } }
     );
     bump(place.state, 'updated');
     summary[place.state].photos += photos.length;
