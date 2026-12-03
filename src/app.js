@@ -25,12 +25,19 @@ const app = express();
 // through blob: URLs — without it every photo falls back to the gradient
 // placeholder), Google Fonts (fetch + font files) and Google Sign-In
 // (script + iframe + connect). Everything else stays at helmet defaults.
+// India data round (Dec 2026): destination photos/videos are source URLs
+// from across the web (Wikimedia Commons, Pexels, travel blogs), so
+// img-src and media-src also allow any https: host. These are display-only
+// (no scripts), and the URLs are curated in the catalog files, not
+// user-supplied. When photos move to Roamly's own CDN, narrow this back
+// to the CDN host.
 app.use(
   helmet({
     contentSecurityPolicy: {
       directives: {
         ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-        'img-src': ["'self'", 'data:', 'blob:'],
+        'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+        'media-src': ["'self'", 'blob:', 'data:', 'https:'],
         'script-src': [
           "'self'",
           'https://accounts.google.com',
