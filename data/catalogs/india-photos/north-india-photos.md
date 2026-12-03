@@ -530,8 +530,8 @@ Nek Chand's 40-acre sculpture garden built from industrial and household waste �
 The 17th-century Mughal fort-palace of Shah Jahan, a UNESCO World Heritage Site and the site of the Independence Day flag hoisting. (Delhi.)
 
 **Photo 1 — The majestic red sandstone architecture of the Red Fort in Delhi stands under a bright blue sky, with the Indian flag flying prominently.**
-- Image: https://tripmaker.org.in/img/delhi.jpg
-- Source: https://tripmaker.org.in/spiti-valley.html
+- Image: https://rahinihandicraft.com/wp-content/uploads/2026/07/RED-FORT.jpg
+- Source: https://rahinihandicraft.com/best-places-to-visit-in-delhi/
 **Photo 2 — The majestic red sandstone architecture of the Red Fort in Delhi, India, featuring domes and minarets under a clear sky.**
 - Image: https://www.allnews.ge/media/images/red-fort.png
 - Source: https://www.allnews.ge/mogzauroba/147634-deli-saintereso-paktebi-msoplios-ert-ert-uzveles-kalakze/
@@ -622,8 +622,8 @@ The 16th-century Mughal emperor's tomb — a red-sandstone garden tomb that insp
 The white-marble mausoleum built by Shah Jahan for Mumtaz Mahal — India's most famous monument and a UNESCO World Heritage Site. (Agra, Uttar Pradesh.)
 
 **Photo 1 — A wide, symmetrical daytime photograph of the Taj Mahal in Agra, India.**
-- Image: https://globaltouristhawk.com/wp-content/uploads/2021/09/agra.avif
-- Source: https://globaltouristhawk.com/
+- Image: https://flightsfinder.s3.us-east-1.amazonaws.com/public/modules/1440x0/1616771561_FSxQL_taj-mahal-3132348_1280.jpg
+- Source: https://www.flightsfinder.com/flights-agra
 **Photo 2 — A wide daytime photograph of the Taj Mahal in Agra, India, presented as a scenic landmark view.**
 - Image: https://aerocenterstorage.blob.core.windows.net/aerocenter2024/agra-ab43a7f7-4e25-430e-b6e5-c4ce4be3f1ca.webp?v=639106332944610360
 - Source: 

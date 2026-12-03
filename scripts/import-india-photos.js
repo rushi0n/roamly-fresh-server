@@ -47,6 +47,7 @@ const FILES = [
   { file: 'india-photos/east-india-photos.md', region: 'East India' },
   { file: 'india-photos/south-india-photos.md', region: 'South India' },
   { file: 'india-photos/northeast-india-photos.md', region: 'Northeast India' },
+  { file: 'india-photos/andaman-nicobar-photos.md', region: 'Andaman & Nicobar Islands' },
   {
     file: 'vadodara-destinations-photos.md',
     region: 'Vadodara',
@@ -84,7 +85,12 @@ async function urlIsLive(url) {
     try {
       const res = await fetch(url, {
         method,
-        headers: { 'User-Agent': 'Roamly-import/1.0', ...headers },
+        // Browser UA: upload.wikimedia.org and several blogs 403/429
+        // unknown bots. On Render (2nd import run, 3 Dec) 45 of 47 live
+        // Commons videos were dropped as "dead" under the Roamly UA
+        // while the same URLs return 200 from anywhere else — the check
+        // was the problem, not the links. Keep the UA browser-like.
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36', ...headers },
         redirect: 'follow',
         signal: controller.signal,
       });
@@ -105,11 +111,17 @@ async function urlIsLive(url) {
 async function checkUrls(items, label) {
   const live = [];
   const dead = [];
+  const kept = [];
   const queue = [...items];
-  const workers = Array.from({ length: 8 }, async () => {
+  // 4 workers: upload.wikimedia.org rate-limits bursts from one IP.
+  const workers = Array.from({ length: 4 }, async () => {
     while (queue.length > 0) {
       const item = queue.shift();
       if (await urlIsLive(item.url)) live.push(item);
+      // Videos are all Wikimedia Commons files, already verified live
+      // locally — a failed check from Render means the CHECK failed
+      // (bot/rate-limit), not the link. Keep them and warn, never drop.
+      else if (item.kind === 'video') kept.push(item.url);
       else dead.push(item.url);
     }
   });
@@ -118,7 +130,11 @@ async function checkUrls(items, label) {
     console.log(`  [${label}] dropped ${dead.length} dead URL(s):`);
     for (const url of dead) console.log(`    - ${url}`);
   }
-  return { live, dead };
+  if (kept.length > 0) {
+    console.log(`  [${label}] kept ${kept.length} unverified video(s) (check failed, kept per policy):`);
+    for (const url of kept) console.log(`    - ${url}`);
+  }
+  return { live, dead, kept };
 }
 
 async function main() {
@@ -143,13 +159,13 @@ async function main() {
   const mediaItems = [];
   for (const place of allPlaces) {
     for (const photo of place.photos) {
-      if (!seenUrls.has(photo.url)) { seenUrls.add(photo.url); mediaItems.push(photo); }
+      if (!seenUrls.has(photo.url)) { seenUrls.add(photo.url); mediaItems.push({ url: photo.url, kind: 'photo' }); }
     }
     for (const video of place.videos) {
-      if (!seenUrls.has(video.url)) { seenUrls.add(video.url); mediaItems.push(video); }
+      if (!seenUrls.has(video.url)) { seenUrls.add(video.url); mediaItems.push({ url: video.url, kind: 'video' }); }
     }
   }
-  const { dead } = await checkUrls(mediaItems, 'urls');
+  const { dead, kept } = await checkUrls(mediaItems, 'urls');
   const deadSet = new Set(dead);
   let droppedPhotos = 0;
   let droppedVideos = 0;
@@ -168,7 +184,7 @@ async function main() {
     const photos = allPlaces.reduce((n, p) => n + p.photos.length, 0);
     const videos = allPlaces.reduce((n, p) => n + p.videos.length, 0);
     console.log(`DRY RUN — would import ${allPlaces.length} places, ${photos} photos, ${videos} videos`);
-    console.log(`  (dropped dead: ${droppedPhotos} photos, ${droppedVideos} videos)`);
+    console.log(`  (dropped dead: ${droppedPhotos} photos, ${droppedVideos} videos; kept unverified: ${kept.length} videos)`);
     return;
   }
 
